@@ -44,7 +44,8 @@
       const dis = new Set(saved.disabled || []);
       state.marks = m.marks.map((b) => ({ id: b.id, name: b.name, builtin: true, enabled: !dis.has(b.id) }))
         .concat((saved.user || []).map((u) => ({ id: u.id, name: u.name, builtin: false, enabled: !dis.has(u.id), data: u })));
-      renderMarks();
+      marksReady = true; renderMarks();
+      if (analyzeQueued) { analyzeQueued = false; analyze(); }
     }
     else if (m.type === 'learned') {
       state.busy = false; hideProgress();
@@ -56,9 +57,11 @@
   };
   const call = (msg) => new Promise((res) => { pending = res; worker.postMessage(msg); });
 
+  let marksReady = false, analyzeQueued = false;
   function analyze() {
     state.busy = true; state.groups = []; render();
     showProgress('Reading images', 0, state.items.length);
+    if (!marksReady) { analyzeQueued = true; return; } // wait until the list of known marks has loaded
     worker.postMessage({ type: 'analyze', items: state.items.map((it) => ({ id: it.id, file: it.file })), marks: state.marks.filter((m) => m.enabled).map((m) => m.builtin ? { id: m.id, builtin: true } : m.data) });
   }
 
