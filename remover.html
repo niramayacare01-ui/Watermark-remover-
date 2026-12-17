@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bulk Watermark &amp; Logo Remover | Niramaya Care</title>
+<meta name="description" content="Remove a repeated watermark or logo from many images at once. Runs privately in your browser; your images are never uploaded.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="remover.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="container nav">
+    <a href="index.html" class="brand">Niramaya Care</a>
+    <nav>
+      <a href="index.html" class="nav-tool">ALS guide</a>
+      <a href="remover.html" class="nav-tool" aria-current="page">Watermark remover</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero hero-tight">
+    <div class="container">
+      <p class="eyebrow">Free tool</p>
+      <h1>Bulk watermark &amp; logo remover</h1>
+      <p class="lead">Drop in a batch of images that share the same watermark or logo. The tool finds the mark that repeats across them, removes only that, and leaves the rest of each picture, including its text, as it was.</p>
+      <p class="privacy">🔒 Everything runs in your browser. Your images are never uploaded.</p>
+    </div>
+  </section>
+
+  <section class="container tool">
+    <!-- Step 1 -->
+    <div class="step" id="step-upload">
+      <div class="step-head"><span class="num">1</span><h2>Add your images</h2></div>
+      <label class="drop" id="drop">
+        <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp" multiple hidden>
+        <strong>Drop images here or click to choose</strong>
+        <span>JPG, PNG or WebP. Add 3 or more images with the same watermark so it can be found automatically.</span>
+      </label>
+      <div class="file-bar" id="file-bar" hidden>
+        <span id="file-count"></span>
+        <button class="btn ghost" id="clear-btn" type="button">Clear all</button>
+      </div>
+    </div>
+
+    <!-- progress -->
+    <div class="progress-wrap" id="progress" hidden>
+      <div class="progress-label"><span id="progress-phase">Working…</span><span id="progress-count"></span></div>
+      <div class="progress"><div id="progress-bar"></div></div>
+    </div>
+
+    <!-- Step 2 -->
+    <div class="step" id="step-review" hidden>
+      <div class="step-head"><span class="num">2</span><h2>Check what will be removed</h2></div>
+      <div id="group-notes" class="notes"></div>
+      <div class="review">
+        <div class="stage-wrap">
+          <div class="stage" id="stage">
+            <img id="stage-img" alt="Selected image preview">
+            <canvas id="stage-canvas"></canvas>
+          </div>
+          <p class="legend"><span class="sw red"></span>Will be removed <span class="sw blue"></span>Protected area <span class="sw outline"></span>Area you marked to erase</p>
+        </div>
+        <aside class="controls">
+          <label class="check"><input type="checkbox" id="show-mask" checked> Show what will be removed</label>
+          <div class="tool-group" role="radiogroup" aria-label="Drawing tool">
+            <p class="ctl-title">Adjust by dragging on the picture</p>
+            <label class="radio"><input type="radio" name="tool" value="erase" checked> <span><b>Erase area</b> Remove everything in a box, for a mark the tool missed</span></label>
+            <label class="radio"><input type="radio" name="tool" value="protect"> <span><b>Protect area</b> Never change anything in a box, such as a heading that repeats on every image</span></label>
+          </div>
+          <p class="hint">Boxes apply to every image, in the same place.</p>
+          <button class="btn ghost small" id="undo-box" type="button">Undo last box</button>
+          <button class="btn ghost small" id="clear-boxes" type="button">Remove all boxes</button>
+          <div class="ctl-title spaced">Save as</div>
+          <select id="format">
+            <option value="original">Same format as the original</option>
+            <option value="image/png">PNG (lossless)</option>
+            <option value="image/jpeg">JPG</option>
+            <option value="image/webp">WebP</option>
+          </select>
+        </aside>
+      </div>
+      <p class="ctl-title">Preview another image</p>
+      <div class="thumbs" id="thumbs"></div>
+      <button class="btn primary big" id="run-btn" type="button">Remove watermark from all images</button>
+    </div>
+
+    <!-- Step 3 -->
+    <div class="step" id="step-results" hidden>
+      <div class="step-head"><span class="num">3</span><h2>Download your clean images</h2></div>
+      <div class="results-bar">
+        <span id="results-summary"></span>
+        <button class="btn primary" id="zip-btn" type="button">Download all (ZIP)</button>
+      </div>
+      <p class="hint">Press and hold an image to compare it with the original.</p>
+      <div class="results" id="results"></div>
+    </div>
+  </section>
+
+  <section class="container section how">
+    <h2>How it works</h2>
+    <div class="grid three">
+      <div class="card"><h3>Finds what repeats</h3><p>A watermark sits in the same place on every image, while the photos and text change. Comparing the batch shows exactly which pixels belong to the mark.</p></div>
+      <div class="card"><h3>Keeps what's underneath</h3><p>For see-through watermarks, the tool learns the watermark's colour and strength and reverses it, so the text and detail beneath it come back.</p></div>
+      <div class="card"><h3>Rebuilds solid logos</h3><p>Solid logos hide what is behind them, so that area is filled in from its surroundings. Pixels outside the mark are never changed.</p></div>
+    </div>
+    <p class="disclaimer">Only remove watermarks from images you own or have permission to edit.</p>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container"><p>&copy; Niramaya Care. <a href="index.html">ALS guide</a></p></div>
+</footer>
+<script src="js/zip.js"></script>
+<script src="js/remover-app.js"></script>
+</body>
+</html>
