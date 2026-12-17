@@ -1,7 +1,8 @@
 /* Background worker: decodes, analyses and cleans images off the main thread. */
-importScripts('watermark-core.js');
-const C = self.WatermarkCore;
-const state = { files: new Map(), sizes: new Map(), groups: [] };
+importScripts('watermark-core.js', 'mark-matcher.js', 'known-marks.js');
+const C = self.WatermarkCore, MM = self.MarkMatcher;
+const state = { files: new Map(), sizes: new Map(), groups: [], marks: [], dets: new Map() };
+const PREVIEW_W = 480;
 const DETECT_MAX = 900;           // detection grid
 const OVERLAY_PIXEL_BUDGET = 60e6; // max pixels held for see-through estimation
 
@@ -22,13 +23,28 @@ function spread(arr, n) {
   const out = []; for (let k = 0; k < n; k++) out.push(arr[Math.floor(k * arr.length / n)]); return out;
 }
 
-async function analyze(items) {
-  state.files.clear(); state.sizes.clear(); state.groups = [];
-  let done = 0;
+function previewOf(masks, W, H) {
+  const pw = Math.min(PREVIEW_W, W), ph = Math.max(1, Math.round(H * pw / W)), out = new Uint8Array(pw * ph);
+  for (const m of masks) for (let y = 0; y < H; y++) { const py = Math.floor(y * ph / H); for (let x = 0; x < W; x++) if (m[y * W + x]) out[py * pw + Math.floor(x * pw / W)] = 1; }
+  return { w: pw, h: ph, data: out };
+}
+
+async function analyze(items, marks) {
+  state.files.clear(); state.sizes.clear(); state.groups = []; state.dets.clear();
+  state.marks = (marks || []).map((m) => m.builtin ? self.BUILTIN_MARKS.find((b) => b.id === m.id) : m).filter(Boolean);
+  let done = 0; const perImage = [];
   for (const it of items) {
     state.files.set(it.id, it.file);
-    const bmp = await createImageBitmap(it.file); state.sizes.set(it.id, { width: bmp.width, height: bmp.height }); bmp.close();
-    postMessage({ type: 'progress', phase: 'Reading images', done: ++done, total: items.length });
+    const img = await decode(it.file);
+    state.sizes.set(it.id, { width: img.width, height: img.height });
+    const dets = [], masks = [];
+    for (const mk of state.marks) {
+      const d = MM.search(mk, img);
+      if (d) { dets.push({ mark: mk.id, det: d }); masks.push(MM.place(mk, d, img.width, img.height)); }
+    }
+    state.dets.set(it.id, dets);
+    perImage.push({ id: it.id, found: dets.map((d) => d.mark), preview: masks.length ? previewOf(masks, img.width, img.height) : null });
+    postMessage({ type: 'progress', phase: 'Looking for watermarks and logos', done: ++done, total: items.length });
   }
   const ids = items.map((i) => i.id);
   const groups = C.groupByAspect(ids.map((id) => state.sizes.get(id)));
@@ -63,18 +79,18 @@ async function analyze(items) {
           }
           group.overlay = est.finish();
         }
-        group.message = `Found a repeated watermark/logo in ${gids.length} images (covers ${(det.coverage * 100).toFixed(1)}% of each image).` +
+        group.message = `Also found a mark repeated in the same place across ${gids.length} same-shape images (${(det.coverage * 100).toFixed(1)}% of each image).` +
           (group.overlay ? ' See-through parts will be reversed so content underneath is kept.' : ' It will be rebuilt from the surrounding area.');
       } else {
-        group.message = `No repeated watermark found in these ${gids.length} images. Mark the area by hand if there is one.`;
+        group.message = '';
       }
     } else {
-      group.message = `${gids.length === 1 ? 'Only 1 image' : 'Only ' + gids.length + ' images'} of this shape, which is too few to detect a watermark automatically (needs 3+). Mark the area by hand.`;
+      group.message = '';
     }
     state.groups.push(group);
   }
   postMessage({
-    type: 'analyzed',
+    type: 'analyzed', perImage,
     groups: state.groups.map((g) => ({
       key: g.key, ids: g.ids, message: g.message, found: !!g.det, overlay: !!g.overlay,
       mask: g.det ? { w: g.det.w, h: g.det.h, data: g.det.mask } : null,
@@ -82,30 +98,46 @@ async function analyze(items) {
   });
 }
 
-async function processOne(id, boxes, format, quality) {
+async function processOne(id, boxes, quality) {
   const file = state.files.get(id);
   const group = state.groups.find((g) => g.ids.includes(id));
   const img = await decode(file);
+  let changed = false;
+  for (const { mark, det } of state.dets.get(id) || []) {
+    const mk = state.marks.find((m) => m.id === mark); if (!mk) continue;
+    MM.remove(img, mk, det, C); changed = true;
+  }
+  const myBoxes = (boxes || []).filter((b) => !b.only || b.only === id);
   const det = group ? group.det : null;
-  const mask = C.buildMask(img.width, img.height, det, boxes);
+  const mask = C.buildMask(img.width, img.height, det, myBoxes);
   let touched = 0; for (let i = 0; i < mask.length; i++) touched += mask[i];
   if (touched) {
-    const erase = C.boxMask(img.width, img.height, boxes, 'erase');
+    const erase = C.boxMask(img.width, img.height, myBoxes, 'erase');
     C.removeWatermark(img, mask, group && group.overlay, { erase });
+    changed = true;
   }
+  if (!changed) return { blob: file, changed: false }; // untouched: give back the exact original file
   const cv = new OffscreenCanvas(img.width, img.height); cv.getContext('2d').putImageData(img, 0, 0);
-  let type = format === 'original' ? file.type : format;
-  if (!/^image\/(png|jpeg|webp)$/.test(type)) type = 'image/png';
+  let type = file.type; if (!/^image\/(png|jpeg|webp)$/.test(type)) type = 'image/png';
   const blob = await cv.convertToBlob({ type, quality });
-  return { blob, changed: touched > 0 };
+  return { blob, changed: true };
+}
+
+async function learn(id, box, name) {
+  const img = await decode(state.files.get(id));
+  const mark = MM.learnSolid(img, box, name);
+  if (mark) delete mark.tpl.mask;
+  return mark;
 }
 
 onmessage = async (e) => {
   const msg = e.data;
   try {
-    if (msg.type === 'analyze') await analyze(msg.items);
+    if (msg.type === 'analyze') await analyze(msg.items, msg.marks);
+    else if (msg.type === 'builtins') postMessage({ type: 'builtins', marks: self.BUILTIN_MARKS.map((m) => ({ id: m.id, name: m.name, builtin: true })) });
+    else if (msg.type === 'learn') postMessage({ type: 'learned', mark: await learn(msg.id, msg.box, msg.name) });
     else if (msg.type === 'process') {
-      const r = await processOne(msg.id, msg.boxes, msg.format, msg.quality);
+      const r = await processOne(msg.id, msg.boxes, msg.quality);
       postMessage({ type: 'processed', id: msg.id, blob: r.blob, changed: r.changed });
     }
   } catch (err) {

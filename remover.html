@@ -27,7 +27,7 @@
     <div class="container">
       <p class="eyebrow">Free tool</p>
       <h1>Bulk watermark &amp; logo remover</h1>
-      <p class="lead">Drop in a batch of images that share the same watermark or logo. The tool finds the mark that repeats across them, removes only that, and leaves the rest of each picture, including its text, as it was.</p>
+      <p class="lead">Drop in your images. The tool checks each one for known logos and background watermarks, removes only those, and leaves everything else, including titles and labels, as it was. Images without a mark are left untouched.</p>
       <p class="privacy">🔒 Everything runs in your browser. Your images are never uploaded.</p>
     </div>
   </section>
@@ -39,7 +39,7 @@
       <label class="drop" id="drop">
         <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp" multiple hidden>
         <strong>Drop images here or click to choose</strong>
-        <span>JPG, PNG or WebP. Add 3 or more images with the same watermark so it can be found automatically.</span>
+        <span>JPG, PNG or WebP, as many as you like. Files keep their exact names.</span>
       </label>
       <div class="file-bar" id="file-bar" hidden>
         <span id="file-count"></span>
@@ -72,16 +72,18 @@
             <label class="radio"><input type="radio" name="tool" value="erase" checked> <span><b>Erase area</b> Remove everything in a box, for a mark the tool missed</span></label>
             <label class="radio"><input type="radio" name="tool" value="protect"> <span><b>Protect area</b> Never change anything in a box, such as a heading that repeats on every image</span></label>
           </div>
-          <p class="hint">Boxes apply to every image, in the same place.</p>
-          <button class="btn ghost small" id="undo-box" type="button">Undo last box</button>
-          <button class="btn ghost small" id="clear-boxes" type="button">Remove all boxes</button>
-          <div class="ctl-title spaced">Save as</div>
-          <select id="format">
-            <option value="original">Same format as the original</option>
-            <option value="image/png">PNG (lossless)</option>
-            <option value="image/jpeg">JPG</option>
-            <option value="image/webp">WebP</option>
-          </select>
+          <label class="check"><input type="checkbox" id="only-this"> New boxes apply to this image only</label>
+          <p class="hint" id="box-hint">Otherwise a box applies to every image, in the same place.</p>
+          <div class="row-btns">
+            <button class="btn ghost small" id="undo-box" type="button">Undo last box</button>
+            <button class="btn ghost small" id="clear-boxes" type="button">Remove all boxes</button>
+          </div>
+          <div class="marks">
+            <p class="ctl-title spaced">Marks it looks for in every image</p>
+            <div id="mark-list"></div>
+            <button class="btn ghost small" id="learn-btn" type="button" disabled>Remember my last box as a new mark</button>
+            <p class="hint">Draw an Erase box tightly around a logo, then press this. The tool will then find that logo in every image, wherever it is.</p>
+          </div>
         </aside>
       </div>
       <p class="ctl-title">Preview another image</p>
